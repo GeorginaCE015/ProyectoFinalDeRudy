@@ -12,4 +12,3 @@ VALUES ('$nombre','$telefono','$email','$direccion')";
 $conexion->query($sql);
 
 header("Location: Dashboard.php");
-?>

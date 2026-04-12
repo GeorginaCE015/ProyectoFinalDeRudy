@@ -7,5 +7,5 @@ $sql = "DELETE FROM producto WHERE ID_Producto='$id'";
 
 $conexion->query($sql);
 
-header("Location: Dashboard.php");
+header("Location: productos.php");
 ?>
