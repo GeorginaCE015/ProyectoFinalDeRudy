@@ -45,6 +45,33 @@ CREATE TABLE IF NOT EXISTS pedidos (
     CHECK (Fecha_Pedido <= Fecha_Entrega)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS facturas (
+  ID_Factura INT AUTO_INCREMENT PRIMARY KEY,
+  ID_Pedido INT NOT NULL UNIQUE,
+  Fecha_Factura DATE NOT NULL,
+  Subtotal DECIMAL(10,2) NOT NULL,
+  ITBIS DECIMAL(10,2) NOT NULL,
+  Total DECIMAL(10,2) NOT NULL,
+  CONSTRAINT fk_facturas_pedido
+    FOREIGN KEY (ID_Pedido) REFERENCES pedidos(ID_Pedido)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS detalle_factura (
+  ID_Detalle INT AUTO_INCREMENT PRIMARY KEY,
+  ID_Factura INT NOT NULL,
+  ID_Producto INT NOT NULL,
+  Cantidad INT NOT NULL,
+  Precio_Unitario DECIMAL(10,2) NOT NULL,
+  Total_Linea DECIMAL(10,2) NOT NULL,
+  CONSTRAINT fk_detalle_factura
+    FOREIGN KEY (ID_Factura) REFERENCES facturas(ID_Factura)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT fk_detalle_producto
+    FOREIGN KEY (ID_Producto) REFERENCES producto(ID_Producto)
+    ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
 -- Usuario inicial (puedes cambiar el password luego)
 INSERT INTO usuarios (email, password, rol)
 VALUES ('admin@cinnamonroll.local', '1234', 'admin')

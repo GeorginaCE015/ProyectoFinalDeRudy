@@ -8,6 +8,18 @@ if (!tienePermiso("pedidos")) {
     exit();
 }
 
+$rol = $_SESSION['rol'];
+$config = $rolesConfig[$rol];
+$color = $config['color'];
+$menuLinks = [
+    "Usuarios" => "dashboard.php#usuarios",
+    "Productos" => "productos.php",
+    "Pedidos" => "pedidos.php",
+    "Facturacion" => "facturacion.php",
+    "Ventas" => "pedidos.php",
+    "Stock" => "productos.php"
+];
+
 $clientes = $conexion->query("SELECT ID_Cliente, Nombre FROM cliente ORDER BY Nombre");
 $clientesDisponibles = $clientes && $clientes->num_rows > 0;
 
@@ -68,6 +80,8 @@ function statusBadgeClass($estado){
     --rose: #e9c3b4;
     --mint: #d7eadf;
     --shadow: 0 18px 40px rgba(77, 36, 31, 0.12);
+    --sidebar: <?php echo $color['sidebar']; ?>;
+    --hover: <?php echo $color['hover']; ?>;
 }
 *{
     box-sizing: border-box;
@@ -100,6 +114,75 @@ body::after{
     left: -60px;
     background: radial-gradient(circle, rgba(215, 234, 223, 0.8) 0%, rgba(215, 234, 223, 0) 70%);
 }
+.sidebar{
+    width:250px;
+    height:100vh;
+    background: var(--sidebar);
+    color:white;
+    padding:24px 20px;
+    position:fixed;
+    box-shadow: 8px 0 20px rgba(38, 16, 13, 0.2);
+    border-top-right-radius: 24px;
+    border-bottom-right-radius: 24px;
+    border-right: 1px solid rgba(255,255,255,0.08);
+}
+.sidebar-inner{
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 16px;
+}
+.sidebar h3{
+    font-family: "Playfair Display", serif;
+    margin-bottom: 8px;
+}
+.sidebar-logo{
+    width: 140px;
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+.brand p{
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.7);
+}
+.nav-links{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.nav-links a,
+.sidebar a.logout{
+    display:block;
+    color:white;
+    padding:12px 14px;
+    text-decoration:none;
+    border-radius:12px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.08);
+    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+.nav-links a:hover,
+.sidebar a.logout:hover{
+    background: linear-gradient(120deg, rgba(255,255,255,0.22), rgba(255,255,255,0.08));
+    border-color: rgba(255,255,255,0.3);
+    transform: translateY(-1px);
+}
+.sidebar a.logout{
+    margin-top: auto;
+    background: rgba(0,0,0,0.25);
+}
+.content{
+    margin-left:270px;
+    padding:32px 40px;
+    width: calc(100% - 270px);
+}
+.content .page-wrap{
+    margin: 0 auto 60px;
+}
 .page-wrap{
     max-width: 1240px;
     margin: 28px auto 60px;
@@ -129,6 +212,13 @@ body::after{
     margin: 8px 0 0 0;
     max-width: 520px;
     color: #6d4a40;
+}
+.logo-mark{
+    width: 120px;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin-bottom: 6px;
 }
 .btn-cocoa{
     background: var(--cocoa);
@@ -251,6 +341,19 @@ body::after{
     text-align: center;
     color: #8a6a61;
 }
+@media (max-width: 960px){
+    .sidebar{
+        position: static;
+        width: 100%;
+        height: auto;
+        border-radius: 0 0 24px 24px;
+    }
+    .content{
+        margin-left: 0;
+        width: 100%;
+        padding: 24px;
+    }
+}
 @media (max-width: 900px){
     .form-grid{
         grid-template-columns: 1fr;
@@ -289,9 +392,13 @@ body::after{
 </head>
 <body>
 
+<?php include("sidebar.php"); ?>
+
+<div class="content">
 <div class="page-wrap">
     <header class="hero">
         <div>
+            <img class="logo-mark" src="assets/logo.jpg" alt="Cinnamonroll logo">
             <p class="eyebrow">Cinnamonroll Pasteleria</p>
             <h1 class="hero-title">Pedidos</h1>
             <p class="hero-sub">Gestiona encargos con un toque dulce: fechas, cliente y estado en un solo lugar.</p>
@@ -445,6 +552,7 @@ body::after{
             </div>
         </div>
     </section>
+</div>
 </div>
 
 </body>

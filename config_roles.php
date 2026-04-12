@@ -9,8 +9,9 @@ $rolesConfig = [
         "hover" => "rgb(63,49,49)",
         "fondo" => "#e7e7e7"
     ],
-    "permisos" => ["usuarios","productos","pedidos","eliminar"],
+    "permisos" => ["usuarios","productos","pedidos","facturacion","eliminar"],
     "menu" => [
+        ["nombre"=>"Facturacion","icon"=>"FACT"],
         ["nombre"=>"Usuarios","icon"=>"👥"],
         ["nombre"=>"Productos","icon"=>"📦"],
         ["nombre"=>"Pedidos","icon"=>"🧾"]
@@ -23,8 +24,9 @@ $rolesConfig = [
         "hover" => "#084298",
         "fondo" => "#e7f1ff"
     ],
-    "permisos" => ["pedidos","ventas"],
+    "permisos" => ["pedidos","ventas","facturacion"],
     "menu" => [
+        ["nombre"=>"Facturacion","icon"=>"FACT"],
         ["nombre"=>"Pedidos","icon"=>"🧾"],
         ["nombre"=>"Ventas","icon"=>"💰"]
     ]

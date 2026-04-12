@@ -8,6 +8,7 @@ $menuLinks = [
     "Usuarios" => "dashboard.php#usuarios",
     "Productos" => "productos.php",
     "Pedidos" => "pedidos.php",
+    "Facturacion" => "facturacion.php",
     "Ventas" => "pedidos.php",
     "Stock" => "productos.php"
 ];
@@ -62,6 +63,9 @@ if($rol == "admin"){
 *{
     box-sizing: border-box;
 }
+html{
+    scroll-behavior: smooth;
+}
 body{
     display:flex;
     margin: 0;
@@ -94,7 +98,7 @@ body::after{
 .sidebar{
     width:250px;
     height:100vh;
-    background: linear-gradient(180deg, var(--sidebar), rgba(0, 0, 0, 0.25));
+    background: var(--sidebar);
     color:white;
     padding:24px 20px;
     position:fixed;
@@ -111,6 +115,13 @@ body::after{
 .sidebar h3{
     font-family: "Playfair Display", serif;
     margin-bottom: 18px;
+}
+.logo-mark{
+    width: 140px;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin-bottom: 10px;
 }
 .brand p{
     margin: 0;
@@ -199,6 +210,9 @@ body::after{
 .card-box h5{
     font-family: "Playfair Display", serif;
 }
+#usuarios{
+    scroll-margin-top: 20px;
+}
 .search-bar{
     max-width: 420px;
     margin-bottom: 18px;
@@ -254,6 +268,7 @@ body::after{
 <div class="sidebar-inner">
 
 <div class="brand">
+<img class="logo-mark" src="assets/logo.jpg" alt="Cinnamonroll logo">
 <p>Panel dulce</p>
 <h3>Cinnamonroll</h3>
 </div>
