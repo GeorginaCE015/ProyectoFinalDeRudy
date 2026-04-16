@@ -1,4 +1,8 @@
 <?php
+require_once("dashboard_v2.php");
+exit();
+__halt_compiler();
+
 include("conexion.php");
 include("config_roles.php");
 include("auth.php");
@@ -16,6 +20,11 @@ $menuLinks = [
 $rol = $_SESSION['rol'];
 $config = $rolesConfig[$rol];
 $color = $config['color'];
+
+if ($rol === "cliente") {
+    header("Location: catalogo.php");
+    exit();
+}
 
 // BUSCADOR SOLO ADMIN
 $buscar = "";

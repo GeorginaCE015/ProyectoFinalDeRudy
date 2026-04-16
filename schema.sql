@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(255) NOT NULL UNIQUE,
   password VARCHAR(255) NOT NULL,
-  rol VARCHAR(50) NOT NULL
+  rol VARCHAR(50) NOT NULL,
+  ID_Cliente INT NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS cliente (
@@ -35,6 +36,8 @@ CREATE TABLE IF NOT EXISTS pedidos (
   ID_Producto INT NOT NULL,
   Cantidad INT NOT NULL DEFAULT 1,
   Estado_Pedido VARCHAR(60) NOT NULL,
+  Canal_Pedido VARCHAR(20) NOT NULL DEFAULT 'interno',
+  Fecha_Cierre DATETIME NULL,
   CONSTRAINT fk_pedidos_cliente
     FOREIGN KEY (ID_Cliente) REFERENCES cliente(ID_Cliente)
     ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -43,6 +46,21 @@ CREATE TABLE IF NOT EXISTS pedidos (
     ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT chk_pedidos_fechas
     CHECK (Fecha_Pedido <= Fecha_Entrega)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS detalle_pedido (
+  ID_Detalle_Pedido INT AUTO_INCREMENT PRIMARY KEY,
+  ID_Pedido INT NOT NULL,
+  ID_Producto INT NOT NULL,
+  Cantidad INT NOT NULL DEFAULT 1,
+  Precio_Unitario DECIMAL(10,2) NOT NULL,
+  Total_Linea DECIMAL(10,2) NOT NULL,
+  CONSTRAINT fk_detalle_pedido_pedido
+    FOREIGN KEY (ID_Pedido) REFERENCES pedidos(ID_Pedido)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT fk_detalle_pedido_producto
+    FOREIGN KEY (ID_Producto) REFERENCES producto(ID_Producto)
+    ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS facturas (
@@ -98,3 +116,19 @@ INSERT INTO cliente (Nombre, Telefono, Email, Direccion) VALUES
 ('Miguel Santos', '8095550108', 'miguel.santos@mail.com', 'Av. Las Palmas 56'),
 ('Paola Vega', '8095550109', 'paola.vega@mail.com', 'Calle 8 #90'),
 ('Andres Gomez', '8095550110', 'andres.gomez@mail.com', 'Av. Los Proceres 200');
+
+INSERT INTO usuarios (email, password, rol, ID_Cliente)
+SELECT 'ana.lopez@mail.com', '1234', 'cliente', ID_Cliente
+FROM cliente
+WHERE Email = 'ana.lopez@mail.com'
+AND NOT EXISTS (
+  SELECT 1 FROM usuarios WHERE email = 'ana.lopez@mail.com'
+);
+
+INSERT INTO usuarios (email, password, rol, ID_Cliente)
+SELECT 'carlos.ruiz@mail.com', '1234', 'cliente', ID_Cliente
+FROM cliente
+WHERE Email = 'carlos.ruiz@mail.com'
+AND NOT EXISTS (
+  SELECT 1 FROM usuarios WHERE email = 'carlos.ruiz@mail.com'
+);

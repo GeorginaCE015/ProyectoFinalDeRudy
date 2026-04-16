@@ -2,6 +2,7 @@
 include("conexion.php");
 include("config_roles.php");
 include("auth.php");
+include("pedido_helpers.php");
 
 if (!tienePermiso("pedidos")) {
     header("Location: dashboard.php");
@@ -12,12 +13,15 @@ $rol = $_SESSION['rol'];
 $config = $rolesConfig[$rol];
 $color = $config['color'];
 $menuLinks = [
-    "Usuarios" => "dashboard.php#usuarios",
+    "Dashboard" => "dashboard.php",
+    "Usuarios" => "usuarios.php",
     "Productos" => "productos.php",
     "Pedidos" => "pedidos.php",
     "Facturacion" => "facturacion.php",
     "Ventas" => "pedidos.php",
-    "Stock" => "productos.php"
+    "Stock" => "productos.php",
+    "Catalogo" => "catalogo.php",
+    "Mis pedidos" => "mis_pedidos.php"
 ];
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -25,6 +29,31 @@ if ($id <= 0) {
     header("Location: pedidos.php");
     exit();
 }
+
+$stmtPedidoActual = $conexion->prepare("SELECT * FROM pedidos WHERE ID_Pedido = ?");
+$stmtPedidoActual->bind_param("i", $id);
+$stmtPedidoActual->execute();
+$pedidoResult = $stmtPedidoActual->get_result();
+
+if (!$pedidoResult || $pedidoResult->num_rows === 0) {
+    header("Location: pedidos.php");
+    exit();
+}
+
+$pedido = $pedidoResult->fetch_assoc();
+
+$stmtDetalleInfo = $conexion->prepare(
+    "SELECT COUNT(*) AS total_lineas,
+            GROUP_CONCAT(CONCAT(dp.Cantidad, ' x ', pr.Nombre_Prod) ORDER BY pr.Nombre_Prod SEPARATOR ' | ') AS resumen
+     FROM detalle_pedido dp
+     JOIN producto pr ON dp.ID_Producto = pr.ID_Producto
+     WHERE dp.ID_Pedido = ?"
+);
+$stmtDetalleInfo->bind_param("i", $id);
+$stmtDetalleInfo->execute();
+$detalleInfo = $stmtDetalleInfo->get_result()->fetch_assoc();
+$pedidoMultiLinea = $detalleInfo && (int) $detalleInfo['total_lineas'] > 1;
+$detalleResumen = $detalleInfo['resumen'] ?? "";
 
 $clientes = $conexion->query("SELECT ID_Cliente, Nombre FROM cliente ORDER BY Nombre");
 $productos = $conexion->query("SELECT ID_Producto, Nombre_Prod FROM producto ORDER BY Nombre_Prod");
@@ -35,15 +64,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fecha_pedido = $_POST['fecha_pedido'];
     $fecha_entrega = $_POST['fecha_entrega'];
     $cliente = intval($_POST['cliente']);
-    $producto = intval($_POST['producto']);
-    $cantidad = intval($_POST['cantidad']);
+    $producto = $pedidoMultiLinea ? (int)$pedido['ID_Producto'] : intval($_POST['producto']);
+    $cantidad = $pedidoMultiLinea ? (int)$pedido['Cantidad'] : intval($_POST['cantidad']);
     $estado = trim($_POST['estado']);
 
     if ($cantidad <= 0) {
         $cantidad = 1;
     }
 
-    if ($producto <= 0 || !$productosDisponibles) {
+    if (!$pedidoMultiLinea && ($producto <= 0 || !$productosDisponibles)) {
         header("Location: editar_pedido.php?id=" . $id . "&error=producto");
         exit();
     }
@@ -53,34 +82,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
 
-    $stmtProducto = $conexion->prepare("SELECT ID_Producto FROM producto WHERE ID_Producto = ?");
-    $stmtProducto->bind_param("i", $producto);
-    $stmtProducto->execute();
-    $productoExiste = $stmtProducto->get_result()->num_rows > 0;
-    if (!$productoExiste) {
-        header("Location: editar_pedido.php?id=" . $id . "&error=producto");
-        exit();
+    if (!$pedidoMultiLinea) {
+        $stmtProducto = $conexion->prepare("SELECT ID_Producto, Precio_Venta FROM producto WHERE ID_Producto = ?");
+        $stmtProducto->bind_param("i", $producto);
+        $stmtProducto->execute();
+        $productoData = $stmtProducto->get_result()->fetch_assoc();
+        if (!$productoData) {
+            header("Location: editar_pedido.php?id=" . $id . "&error=producto");
+            exit();
+        }
     }
 
     $stmt = $conexion->prepare("UPDATE pedidos SET Fecha_Pedido = ?, Fecha_Entrega = ?, ID_Cliente = ?, ID_Producto = ?, Cantidad = ?, Estado_Pedido = ? WHERE ID_Pedido = ?");
     $stmt->bind_param("ssiiisi", $fecha_pedido, $fecha_entrega, $cliente, $producto, $cantidad, $estado, $id);
     $stmt->execute();
 
+    if (!$pedidoMultiLinea) {
+        $precio = (float)$productoData['Precio_Venta'];
+        $totalLinea = $precio * $cantidad;
+        $conexion->query("DELETE FROM detalle_pedido WHERE ID_Pedido = " . $id);
+        $stmtDetalle = $conexion->prepare(
+            "INSERT INTO detalle_pedido (ID_Pedido, ID_Producto, Cantidad, Precio_Unitario, Total_Linea)
+             VALUES (?, ?, ?, ?, ?)"
+        );
+        $stmtDetalle->bind_param("iiidd", $id, $producto, $cantidad, $precio, $totalLinea);
+        $stmtDetalle->execute();
+    }
+
     header("Location: pedidos.php");
     exit();
 }
-
-$stmt = $conexion->prepare("SELECT * FROM pedidos WHERE ID_Pedido = ?");
-$stmt->bind_param("i", $id);
-$stmt->execute();
-$result = $stmt->get_result();
-
-if (!$result || $result->num_rows === 0) {
-    header("Location: pedidos.php");
-    exit();
-}
-
-$pedido = $result->fetch_assoc();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -363,6 +394,12 @@ body::after{
                 Selecciona un producto valido.
             </div>
         <?php } ?>
+        <?php if($pedidoMultiLinea){ ?>
+            <div class="alert alert-soft">
+                Este pedido tiene varios productos: <?php echo htmlspecialchars($detalleResumen); ?>.
+                Desde esta pantalla puedes actualizar fechas, cliente y estado sin perder el detalle.
+            </div>
+        <?php } ?>
 
         <form class="form-grid mt-2" action="editar_pedido.php?id=<?php echo $pedido['ID_Pedido']; ?>" method="POST">
             <div>
@@ -387,7 +424,7 @@ body::after{
             </div>
             <div>
                 <label class="form-label">Producto</label>
-                <select name="producto" class="form-select" required>
+                <select name="producto" class="form-select" <?php echo $pedidoMultiLinea ? "disabled" : "required"; ?>>
                     <?php if($productosDisponibles){ ?>
                         <?php while($p = $productos->fetch_assoc()){ ?>
                             <option value="<?php echo $p['ID_Producto']; ?>" <?php echo $p['ID_Producto'] == $pedido['ID_Producto'] ? "selected" : ""; ?>>
@@ -399,18 +436,16 @@ body::after{
             </div>
             <div>
                 <label class="form-label">Cantidad</label>
-                <input type="number" name="cantidad" class="form-control" min="1" value="<?php echo htmlspecialchars($pedido['Cantidad']); ?>" required>
+                <input type="number" name="cantidad" class="form-control" min="1" value="<?php echo htmlspecialchars($pedido['Cantidad']); ?>" <?php echo $pedidoMultiLinea ? "readonly" : "required"; ?>>
             </div>
             <div>
                 <label class="form-label">Estado</label>
                 <select name="estado" class="form-select" required>
-                    <?php
-                        $estados = ["Pendiente", "En proceso", "Listo", "Entregado", "Cancelado"];
-                        foreach($estados as $estado){
-                            $selected = $estado === $pedido['Estado_Pedido'] ? "selected" : "";
-                            echo "<option value=\"{$estado}\" {$selected}>{$estado}</option>";
-                        }
-                    ?>
+                    <?php foreach(pedidoEstadosDisponibles() as $estado){ ?>
+                        <option value="<?php echo htmlspecialchars($estado); ?>" <?php echo $estado === $pedido['Estado_Pedido'] ? "selected" : ""; ?>>
+                            <?php echo htmlspecialchars($estado); ?>
+                        </option>
+                    <?php } ?>
                 </select>
             </div>
             <div class="form-full">

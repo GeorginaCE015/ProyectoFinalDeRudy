@@ -12,12 +12,15 @@ $rol = $_SESSION['rol'];
 $config = $rolesConfig[$rol];
 $color = $config['color'];
 $menuLinks = [
-    "Usuarios" => "dashboard.php#usuarios",
+    "Dashboard" => "dashboard.php",
+    "Usuarios" => "usuarios.php",
     "Productos" => "productos.php",
     "Pedidos" => "pedidos.php",
     "Facturacion" => "facturacion.php",
     "Ventas" => "pedidos.php",
-    "Stock" => "productos.php"
+    "Stock" => "productos.php",
+    "Catalogo" => "catalogo.php",
+    "Mis pedidos" => "mis_pedidos.php"
 ];
 
 $resultProductos = $conexion->query("SELECT * FROM producto ORDER BY ID_Producto DESC");

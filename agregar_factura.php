@@ -28,12 +28,7 @@ try {
         exit();
     }
 
-    $stmtPedido = $conexion->prepare(
-        "SELECT p.ID_Pedido, p.ID_Producto, p.Cantidad, pr.Precio_Venta
-         FROM pedidos p
-         JOIN producto pr ON p.ID_Producto = pr.ID_Producto
-         WHERE p.ID_Pedido = ?"
-    );
+    $stmtPedido = $conexion->prepare("SELECT ID_Pedido, ID_Producto, Cantidad FROM pedidos WHERE ID_Pedido = ?");
     $stmtPedido->bind_param("i", $pedidoId);
     $stmtPedido->execute();
     $pedido = $stmtPedido->get_result()->fetch_assoc();
@@ -44,12 +39,51 @@ try {
         exit();
     }
 
-    $cantidad = (int)$pedido['Cantidad'];
-    if ($cantidad <= 0) {
-        $cantidad = 1;
+    $detallePedido = [];
+    $stmtDetallePedido = $conexion->prepare(
+        "SELECT ID_Producto, Cantidad, Precio_Unitario, Total_Linea
+         FROM detalle_pedido
+         WHERE ID_Pedido = ?"
+    );
+    $stmtDetallePedido->bind_param("i", $pedidoId);
+    $stmtDetallePedido->execute();
+    $resultDetallePedido = $stmtDetallePedido->get_result();
+
+    while ($resultDetallePedido && $linea = $resultDetallePedido->fetch_assoc()) {
+        $detallePedido[] = $linea;
     }
-    $precio = (float)$pedido['Precio_Venta'];
-    $subtotal = $precio * $cantidad;
+
+    if (empty($detallePedido)) {
+        $stmtLegacy = $conexion->prepare(
+            "SELECT p.ID_Producto, p.Cantidad, pr.Precio_Venta
+             FROM pedidos p
+             JOIN producto pr ON p.ID_Producto = pr.ID_Producto
+             WHERE p.ID_Pedido = ?"
+        );
+        $stmtLegacy->bind_param("i", $pedidoId);
+        $stmtLegacy->execute();
+        $legacyPedido = $stmtLegacy->get_result()->fetch_assoc();
+
+        if (!$legacyPedido) {
+            $conexion->rollback();
+            header("Location: facturacion.php?error=pedido");
+            exit();
+        }
+
+        $cantidad = max(1, (int)$legacyPedido['Cantidad']);
+        $precio = (float)$legacyPedido['Precio_Venta'];
+        $detallePedido[] = [
+            "ID_Producto" => (int)$legacyPedido['ID_Producto'],
+            "Cantidad" => $cantidad,
+            "Precio_Unitario" => $precio,
+            "Total_Linea" => $precio * $cantidad
+        ];
+    }
+
+    $subtotal = 0;
+    foreach ($detallePedido as $linea) {
+        $subtotal += (float)$linea['Total_Linea'];
+    }
     $itbis = $subtotal * $itbisRate;
     $total = $subtotal + $itbis;
 
@@ -66,9 +100,20 @@ try {
         "INSERT INTO detalle_factura (ID_Factura, ID_Producto, Cantidad, Precio_Unitario, Total_Linea)
          VALUES (?, ?, ?, ?, ?)"
     );
-    $totalLinea = $subtotal;
-    $stmtDetalle->bind_param("iiidd", $facturaId, $pedido['ID_Producto'], $cantidad, $precio, $totalLinea);
-    $stmtDetalle->execute();
+
+    foreach ($detallePedido as $linea) {
+        $productoId = (int)$linea['ID_Producto'];
+        $cantidad = max(1, (int)$linea['Cantidad']);
+        $precio = (float)$linea['Precio_Unitario'];
+        $totalLinea = (float)$linea['Total_Linea'];
+        $stmtDetalle->bind_param("iiidd", $facturaId, $productoId, $cantidad, $precio, $totalLinea);
+        $stmtDetalle->execute();
+    }
+
+    $estadoCerrado = "Cerrado";
+    $stmtCerrar = $conexion->prepare("UPDATE pedidos SET Estado_Pedido = ?, Fecha_Cierre = NOW() WHERE ID_Pedido = ?");
+    $stmtCerrar->bind_param("si", $estadoCerrado, $pedidoId);
+    $stmtCerrar->execute();
 
     $conexion->commit();
     header("Location: facturacion.php?success=1");

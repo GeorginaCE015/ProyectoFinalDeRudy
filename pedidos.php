@@ -2,6 +2,7 @@
 include("conexion.php");
 include("config_roles.php");
 include("auth.php");
+include("pedido_helpers.php");
 
 if (!tienePermiso("pedidos")) {
     header("Location: dashboard.php");
@@ -12,12 +13,15 @@ $rol = $_SESSION['rol'];
 $config = $rolesConfig[$rol];
 $color = $config['color'];
 $menuLinks = [
-    "Usuarios" => "dashboard.php#usuarios",
+    "Dashboard" => "dashboard.php",
+    "Usuarios" => "usuarios.php",
     "Productos" => "productos.php",
     "Pedidos" => "pedidos.php",
     "Facturacion" => "facturacion.php",
     "Ventas" => "pedidos.php",
-    "Stock" => "productos.php"
+    "Stock" => "productos.php",
+    "Catalogo" => "catalogo.php",
+    "Mis pedidos" => "mis_pedidos.php"
 ];
 
 $clientes = $conexion->query("SELECT ID_Cliente, Nombre FROM cliente ORDER BY Nombre");
@@ -27,39 +31,34 @@ $productos = $conexion->query("SELECT ID_Producto, Nombre_Prod FROM producto ORD
 $productosDisponibles = $productos && $productos->num_rows > 0;
 $formEnabled = $clientesDisponibles && $productosDisponibles;
 
-$sqlPedidos = "SELECT p.ID_Pedido, p.Fecha_Pedido, p.Fecha_Entrega, p.Estado_Pedido, p.Cantidad,
-                      p.ID_Producto,
-                      c.Nombre AS Cliente,
-                      CASE
-                        WHEN pr.Nombre_Prod IS NOT NULL THEN pr.Nombre_Prod
-                        WHEN p.ID_Producto IS NULL OR p.ID_Producto = 0 THEN 'Sin producto'
-                        ELSE CONCAT('ID ', p.ID_Producto, ' no encontrado')
-                      END AS Producto
+$sqlPedidos = "SELECT
+                    p.ID_Pedido,
+                    p.Fecha_Pedido,
+                    p.Fecha_Entrega,
+                    p.Estado_Pedido,
+                    p.Canal_Pedido,
+                    p.Fecha_Cierre,
+                    c.Nombre AS Cliente,
+                    COALESCE(SUM(dp.Cantidad), p.Cantidad) AS Cantidad_Total,
+                    COALESCE(
+                        GROUP_CONCAT(
+                            DISTINCT CONCAT(dp.Cantidad, ' x ', pr2.Nombre_Prod)
+                            ORDER BY pr2.Nombre_Prod SEPARATOR ' | '
+                        ),
+                        CASE
+                            WHEN pr.Nombre_Prod IS NOT NULL THEN CONCAT(p.Cantidad, ' x ', pr.Nombre_Prod)
+                            WHEN p.ID_Producto IS NULL OR p.ID_Producto = 0 THEN 'Sin producto'
+                            ELSE CONCAT('ID ', p.ID_Producto, ' no encontrado')
+                        END
+                    ) AS Producto
                FROM pedidos p
                LEFT JOIN cliente c ON p.ID_Cliente = c.ID_Cliente
+               LEFT JOIN detalle_pedido dp ON p.ID_Pedido = dp.ID_Pedido
+               LEFT JOIN producto pr2 ON dp.ID_Producto = pr2.ID_Producto
                LEFT JOIN producto pr ON p.ID_Producto = pr.ID_Producto
+               GROUP BY p.ID_Pedido, p.Fecha_Pedido, p.Fecha_Entrega, p.Estado_Pedido, p.Canal_Pedido, p.Fecha_Cierre, c.Nombre, p.Cantidad, p.ID_Producto, pr.Nombre_Prod
                ORDER BY p.ID_Pedido DESC";
 $resultPedidos = $conexion->query($sqlPedidos);
-
-function statusBadgeClass($estado){
-    $estado = strtolower(trim($estado));
-    if ($estado === "") {
-        return "badge-neutral";
-    }
-    if (strpos($estado, "pend") !== false) {
-        return "badge-pending";
-    }
-    if (strpos($estado, "proc") !== false || strpos($estado, "prepar") !== false) {
-        return "badge-baking";
-    }
-    if (strpos($estado, "list") !== false || strpos($estado, "entreg") !== false) {
-        return "badge-ready";
-    }
-    if (strpos($estado, "cancel") !== false) {
-        return "badge-cancel";
-    }
-    return "badge-neutral";
-}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -482,11 +481,9 @@ body::after{
                 <div>
                     <label class="form-label">Estado</label>
                     <select name="estado" class="form-select" required>
-                        <option value="Pendiente">Pendiente</option>
-                        <option value="En proceso">En proceso</option>
-                        <option value="Listo">Listo</option>
-                        <option value="Entregado">Entregado</option>
-                        <option value="Cancelado">Cancelado</option>
+                        <?php foreach(pedidoEstadosDisponibles() as $estadoDisponible){ ?>
+                            <option value="<?php echo htmlspecialchars($estadoDisponible); ?>"><?php echo htmlspecialchars($estadoDisponible); ?></option>
+                        <?php } ?>
                     </select>
                 </div>
                 <div class="form-full">
@@ -513,23 +510,26 @@ body::after{
                         <tr>
                             <th>ID</th>
                             <th>Cliente</th>
+                            <th>Canal</th>
                             <th>Producto</th>
                             <th>Cantidad</th>
                             <th>Fecha pedido</th>
                             <th>Fecha entrega</th>
                             <th>Estado</th>
+                            <th>Cierre</th>
                             <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if($resultPedidos && $resultPedidos->num_rows > 0){ ?>
                         <?php while($row = $resultPedidos->fetch_assoc()){ ?>
-                        <?php $badgeClass = statusBadgeClass($row['Estado_Pedido']); ?>
+                        <?php $badgeClass = pedidoBadgeClass($row['Estado_Pedido']); ?>
                         <tr>
                             <td data-label="ID"><?php echo $row['ID_Pedido']; ?></td>
                             <td data-label="Cliente"><?php echo htmlspecialchars($row['Cliente'] ?? ""); ?></td>
+                            <td data-label="Canal"><?php echo htmlspecialchars($row['Canal_Pedido'] ?? ""); ?></td>
                             <td data-label="Producto"><?php echo htmlspecialchars($row['Producto'] ?? ""); ?></td>
-                            <td data-label="Cantidad"><?php echo htmlspecialchars($row['Cantidad'] ?? ""); ?></td>
+                            <td data-label="Cantidad"><?php echo htmlspecialchars($row['Cantidad_Total'] ?? ""); ?></td>
                             <td data-label="Fecha pedido"><?php echo htmlspecialchars($row['Fecha_Pedido']); ?></td>
                             <td data-label="Fecha entrega"><?php echo htmlspecialchars($row['Fecha_Entrega']); ?></td>
                             <td data-label="Estado">
@@ -537,6 +537,7 @@ body::after{
                                     <?php echo htmlspecialchars($row['Estado_Pedido']); ?>
                                 </span>
                             </td>
+                            <td data-label="Cierre"><?php echo htmlspecialchars($row['Fecha_Cierre'] ?? ""); ?></td>
                             <td data-label="Acciones">
                                 <a class="btn btn-primary btn-sm" href="editar_pedido.php?id=<?php echo $row['ID_Pedido']; ?>">Editar</a>
                                 <a class="btn btn-danger btn-sm" href="eliminar_pedido.php?id=<?php echo $row['ID_Pedido']; ?>"
@@ -545,7 +546,7 @@ body::after{
                         </tr>
                         <?php } ?>
                     <?php } else { ?>
-                        <tr class="empty-row"><td colspan="6">No hay pedidos por ahora.</td></tr>
+                        <tr class="empty-row"><td colspan="10">No hay pedidos por ahora.</td></tr>
                     <?php } ?>
                     </tbody>
                 </table>

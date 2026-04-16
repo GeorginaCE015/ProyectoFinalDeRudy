@@ -1,14 +1,36 @@
 <?php
 include("conexion.php");
 
-$nombre = $_POST['nombre'];
-$telefono = $_POST['telefono'];
-$email = $_POST['email'];
-$direccion = $_POST['direccion'];
+$nombre = trim($_POST['nombre'] ?? "");
+$telefono = trim($_POST['telefono'] ?? "");
+$email = trim($_POST['email'] ?? "");
+$direccion = trim($_POST['direccion'] ?? "");
+$passwordCliente = trim($_POST['password_cliente'] ?? "");
 
-$sql = "INSERT INTO cliente (Nombre,Telefono,Email,Direccion)
-VALUES ('$nombre','$telefono','$email','$direccion')";
+try {
+    $conexion->begin_transaction();
 
-$conexion->query($sql);
+    $stmtCliente = $conexion->prepare(
+        "INSERT INTO cliente (Nombre, Telefono, Email, Direccion)
+         VALUES (?, ?, ?, ?)"
+    );
+    $stmtCliente->bind_param("ssss", $nombre, $telefono, $email, $direccion);
+    $stmtCliente->execute();
+    $clienteId = $conexion->insert_id;
 
-header("Location: Dashboard.php");
+    if ($passwordCliente !== "") {
+        $rol = "cliente";
+        $stmtUsuario = $conexion->prepare(
+            "INSERT INTO usuarios (email, password, rol, ID_Cliente)
+             VALUES (?, ?, ?, ?)"
+        );
+        $stmtUsuario->bind_param("sssi", $email, $passwordCliente, $rol, $clienteId);
+        $stmtUsuario->execute();
+    }
+
+    $conexion->commit();
+} catch (Exception $e) {
+    $conexion->rollback();
+}
+
+header("Location: dashboard.php");

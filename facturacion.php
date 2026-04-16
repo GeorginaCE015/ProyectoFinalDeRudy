@@ -12,42 +12,76 @@ $rol = $_SESSION['rol'];
 $config = $rolesConfig[$rol];
 $color = $config['color'];
 $menuLinks = [
-    "Usuarios" => "dashboard.php#usuarios",
+    "Dashboard" => "dashboard.php",
+    "Usuarios" => "usuarios.php",
     "Productos" => "productos.php",
     "Pedidos" => "pedidos.php",
     "Facturacion" => "facturacion.php",
     "Ventas" => "pedidos.php",
-    "Stock" => "productos.php"
+    "Stock" => "productos.php",
+    "Catalogo" => "catalogo.php",
+    "Mis pedidos" => "mis_pedidos.php"
 ];
 
 $itbisRate = 0.18;
 
-$sqlPedidos = "SELECT p.ID_Pedido, p.Cantidad, p.Fecha_Pedido, p.Estado_Pedido,
-                      c.Nombre AS Cliente, pr.ID_Producto, pr.Nombre_Prod, pr.Precio_Venta
+$sqlPedidos = "SELECT
+                    p.ID_Pedido,
+                    p.Fecha_Pedido,
+                    p.Estado_Pedido,
+                    p.Canal_Pedido,
+                    c.Nombre AS Cliente,
+                    COALESCE(SUM(dp.Cantidad), p.Cantidad) AS Cantidad_Total,
+                    COALESCE(SUM(dp.Total_Linea), p.Cantidad * pr.Precio_Venta, 0) AS Subtotal_Base,
+                    COALESCE(
+                        GROUP_CONCAT(
+                            DISTINCT CONCAT(dp.Cantidad, ' x ', pr2.Nombre_Prod)
+                            ORDER BY pr2.Nombre_Prod SEPARATOR ' | '
+                        ),
+                        CONCAT(p.Cantidad, ' x ', pr.Nombre_Prod)
+                    ) AS Resumen
                FROM pedidos p
                JOIN cliente c ON p.ID_Cliente = c.ID_Cliente
-               JOIN producto pr ON p.ID_Producto = pr.ID_Producto
+               LEFT JOIN detalle_pedido dp ON p.ID_Pedido = dp.ID_Pedido
+               LEFT JOIN producto pr2 ON dp.ID_Producto = pr2.ID_Producto
+               LEFT JOIN producto pr ON p.ID_Producto = pr.ID_Producto
                LEFT JOIN facturas f ON f.ID_Pedido = p.ID_Pedido
                WHERE f.ID_Factura IS NULL
+                 AND p.Estado_Pedido NOT IN ('Cancelado', 'Cerrado')
+                 AND (p.Canal_Pedido <> 'web' OR p.Estado_Pedido = 'Pagado')
+               GROUP BY
+                    p.ID_Pedido, p.Fecha_Pedido, p.Estado_Pedido, p.Canal_Pedido,
+                    c.Nombre, p.Cantidad, pr.Precio_Venta, pr.Nombre_Prod
                ORDER BY p.ID_Pedido DESC";
 $resultPedidos = $conexion->query($sqlPedidos);
 
 $pedidosData = [];
 if ($resultPedidos && $resultPedidos->num_rows > 0) {
     while ($row = $resultPedidos->fetch_assoc()) {
-        $row['Subtotal'] = (float)$row['Precio_Venta'] * (int)$row['Cantidad'];
+        $row['Subtotal'] = (float)$row['Subtotal_Base'];
         $pedidosData[] = $row;
     }
 }
 $pedidosDisponibles = count($pedidosData) > 0;
 
-$sqlFacturas = "SELECT f.ID_Factura, f.Fecha_Factura, f.Subtotal, f.ITBIS, f.Total,
-                       c.Nombre AS Cliente, pr.Nombre_Prod AS Producto, d.Cantidad, d.Precio_Unitario
+$sqlFacturas = "SELECT
+                    f.ID_Factura,
+                    f.Fecha_Factura,
+                    f.Subtotal,
+                    f.ITBIS,
+                    f.Total,
+                    c.Nombre AS Cliente,
+                    GROUP_CONCAT(
+                        DISTINCT CONCAT(d.Cantidad, ' x ', pr.Nombre_Prod)
+                        ORDER BY pr.Nombre_Prod SEPARATOR ' | '
+                    ) AS Productos,
+                    COALESCE(SUM(d.Cantidad), 0) AS Cantidad_Total
                 FROM facturas f
                 JOIN pedidos p ON f.ID_Pedido = p.ID_Pedido
                 JOIN cliente c ON p.ID_Cliente = c.ID_Cliente
                 LEFT JOIN detalle_factura d ON f.ID_Factura = d.ID_Factura
                 LEFT JOIN producto pr ON d.ID_Producto = pr.ID_Producto
+                GROUP BY f.ID_Factura, f.Fecha_Factura, f.Subtotal, f.ITBIS, f.Total, c.Nombre
                 ORDER BY f.ID_Factura DESC";
 $resultFacturas = $conexion->query($sqlFacturas);
 ?>
@@ -394,10 +428,9 @@ body::after{
                                 data-itbis="<?php echo $itbis; ?>"
                                 data-total="<?php echo $total; ?>"
                                 data-cliente="<?php echo htmlspecialchars($pedido['Cliente']); ?>"
-                                data-producto="<?php echo htmlspecialchars($pedido['Nombre_Prod']); ?>"
-                                data-cantidad="<?php echo $pedido['Cantidad']; ?>"
-                                data-precio="<?php echo $pedido['Precio_Venta']; ?>">
-                            Pedido #<?php echo $pedido['ID_Pedido']; ?> | <?php echo htmlspecialchars($pedido['Cliente']); ?> | <?php echo htmlspecialchars($pedido['Nombre_Prod']); ?> x<?php echo $pedido['Cantidad']; ?>
+                                data-producto="<?php echo htmlspecialchars($pedido['Resumen']); ?>"
+                                data-cantidad="<?php echo $pedido['Cantidad_Total']; ?>">
+                            Pedido #<?php echo $pedido['ID_Pedido']; ?> | <?php echo htmlspecialchars($pedido['Cliente']); ?> | <?php echo htmlspecialchars($pedido['Resumen']); ?>
                         </option>
                     <?php } ?>
                 </select>
@@ -437,7 +470,6 @@ body::after{
                         <th>Cliente</th>
                         <th>Producto</th>
                         <th>Cantidad</th>
-                        <th>Precio</th>
                         <th>Subtotal</th>
                         <th>ITBIS</th>
                         <th>Total</th>
@@ -451,9 +483,8 @@ body::after{
                         <td data-label="ID"><?php echo $row['ID_Factura']; ?></td>
                         <td data-label="Fecha"><?php echo htmlspecialchars($row['Fecha_Factura']); ?></td>
                         <td data-label="Cliente"><?php echo htmlspecialchars($row['Cliente']); ?></td>
-                        <td data-label="Producto"><?php echo htmlspecialchars($row['Producto']); ?></td>
-                        <td data-label="Cantidad"><?php echo htmlspecialchars($row['Cantidad']); ?></td>
-                        <td data-label="Precio"><?php echo htmlspecialchars($row['Precio_Unitario']); ?></td>
+                        <td data-label="Producto"><?php echo htmlspecialchars($row['Productos']); ?></td>
+                        <td data-label="Cantidad"><?php echo htmlspecialchars($row['Cantidad_Total']); ?></td>
                         <td data-label="Subtotal"><?php echo htmlspecialchars($row['Subtotal']); ?></td>
                         <td data-label="ITBIS"><?php echo htmlspecialchars($row['ITBIS']); ?></td>
                         <td data-label="Total"><?php echo htmlspecialchars($row['Total']); ?></td>
@@ -463,7 +494,7 @@ body::after{
                     </tr>
                     <?php } ?>
                 <?php } else { ?>
-                    <tr class="empty-row"><td colspan="10">No hay facturas por ahora.</td></tr>
+                    <tr class="empty-row"><td colspan="9">No hay facturas por ahora.</td></tr>
                 <?php } ?>
                 </tbody>
             </table>

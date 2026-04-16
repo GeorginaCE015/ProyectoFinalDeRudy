@@ -16,13 +16,10 @@ if ($id <= 0) {
 
 $stmt = $conexion->prepare(
     "SELECT f.ID_Factura, f.Fecha_Factura, f.Subtotal, f.ITBIS, f.Total,
-            c.Nombre, c.Telefono, c.Email, c.Direccion,
-            pr.Nombre_Prod, d.Cantidad, d.Precio_Unitario, d.Total_Linea
+            c.Nombre, c.Telefono, c.Email, c.Direccion
      FROM facturas f
      JOIN pedidos p ON f.ID_Pedido = p.ID_Pedido
      JOIN cliente c ON p.ID_Cliente = c.ID_Cliente
-     LEFT JOIN detalle_factura d ON f.ID_Factura = d.ID_Factura
-     LEFT JOIN producto pr ON d.ID_Producto = pr.ID_Producto
      WHERE f.ID_Factura = ?"
 );
 $stmt->bind_param("i", $id);
@@ -33,6 +30,21 @@ $factura = $result->fetch_assoc();
 if (!$factura) {
     header("Location: facturacion.php");
     exit();
+}
+
+$stmtDetalle = $conexion->prepare(
+    "SELECT pr.Nombre_Prod, d.Cantidad, d.Precio_Unitario, d.Total_Linea
+     FROM detalle_factura d
+     LEFT JOIN producto pr ON d.ID_Producto = pr.ID_Producto
+     WHERE d.ID_Factura = ?"
+);
+$stmtDetalle->bind_param("i", $id);
+$stmtDetalle->execute();
+$detalleResult = $stmtDetalle->get_result();
+$detalleFactura = [];
+
+while ($detalleResult && $linea = $detalleResult->fetch_assoc()) {
+    $detalleFactura[] = $linea;
 }
 ?>
 <!DOCTYPE html>
@@ -207,12 +219,14 @@ body{
                     </tr>
                 </thead>
                 <tbody>
+                    <?php foreach($detalleFactura as $linea){ ?>
                     <tr>
-                        <td><?php echo htmlspecialchars($factura['Nombre_Prod']); ?></td>
-                        <td><?php echo htmlspecialchars($factura['Cantidad']); ?></td>
-                        <td><?php echo htmlspecialchars($factura['Precio_Unitario']); ?></td>
-                        <td><?php echo htmlspecialchars($factura['Total_Linea']); ?></td>
+                        <td><?php echo htmlspecialchars($linea['Nombre_Prod']); ?></td>
+                        <td><?php echo htmlspecialchars($linea['Cantidad']); ?></td>
+                        <td><?php echo htmlspecialchars($linea['Precio_Unitario']); ?></td>
+                        <td><?php echo htmlspecialchars($linea['Total_Linea']); ?></td>
                     </tr>
+                    <?php } ?>
                 </tbody>
             </table>
         </div>
