@@ -11,5 +11,5 @@ VALUES ('$nombre','$categoria','$precio','$stock')";
 
 $conexion->query($sql);
 
-header("Location: Dashboard.php");
+header("Location: productos.php");
 ?>
